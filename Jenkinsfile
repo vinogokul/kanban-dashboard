@@ -93,30 +93,54 @@ pipeline {
             }
         }
 
-        stage('Health Check') {
-            steps {
-                script {
-                    timeout(time: 2, unit: 'MINUTES') {
-                        waitUntil {
-                            def status = sh(
-                                script: """
-                                    curl -s -o /dev/null \
-                                      -w '%{http_code}' \
-                                      http://127.0.0.1:${APP_PORT}/
-                                """,
-                                returnStdout: true
-                            ).trim()
+        
+stage('Health Check') {
+    steps {
+        script {
+            timeout(time: 2, unit: 'MINUTES') {
+                waitUntil {
+                    def containerRunning = sh(
+                        script: """
+                            docker inspect \
+                              --format='{{.State.Running}}' \
+                              ${CONTAINER_NAME} 2>/dev/null || true
+                        """,
+                        returnStdout: true
+                    ).trim()
 
-                            echo "Application HTTP status: ${status}"
-                            return status == '200'
-                        }
-                    }
+                    def healthStatus = sh(
+                        script: """
+                            docker inspect \
+                              --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' \
+                              ${CONTAINER_NAME} 2>/dev/null || true
+                        """,
+                        returnStdout: true
+                    ).trim()
+
+                    def httpStatus = sh(
+                        script: """
+                            curl -s -o /dev/null \
+                              -w '%{http_code}' \
+                              http://127.0.0.1:${APP_PORT}/ || true
+                        """,
+                        returnStdout: true
+                    ).trim()
+
+                    echo "Container running: ${containerRunning}"
+                    echo "Docker health: ${healthStatus}"
+                    echo "HTTP response: ${httpStatus}"
+
+                    return containerRunning == 'true' &&
+                           healthStatus == 'healthy' &&
+                           httpStatus == '200'
                 }
-
-                echo 'Application health check passed!'
             }
+
+            echo 'All health checks passed!'
         }
     }
+}
+
 
     post {
         success {
