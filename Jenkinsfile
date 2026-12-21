@@ -72,10 +72,10 @@ pipeline {
                     ).trim()
 
                     if (!env.PREVIOUS_IMAGE) {
-                        error('No previous container image found for rollback')
+                        echo 'First deployment detected. No rollback image available.'
+                    } else {
+                        echo "Previous image: ${PREVIOUS_IMAGE}"
                     }
-
-                    echo "Previous image: ${PREVIOUS_IMAGE}"
                 }
 
                 sh '''
@@ -153,6 +153,8 @@ pipeline {
             script {
                 if (env.PREVIOUS_IMAGE?.trim()) {
                     sh '''
+                        docker pull "$PREVIOUS_IMAGE"
+
                         docker stop "$CONTAINER_NAME" || true
                         docker rm "$CONTAINER_NAME" || true
 
@@ -165,7 +167,7 @@ pipeline {
 
                     echo "Rollback attempted using ${PREVIOUS_IMAGE}"
                 } else {
-                    echo 'No previous image available for rollback.'
+                    echo 'First deployment failed. No previous image available for rollback.'
                 }
             }
         }
