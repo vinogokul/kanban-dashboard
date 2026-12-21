@@ -11,11 +11,9 @@ pipeline {
     }
 
     stages {
-
         stage('Checkout Source') {
             steps {
                 checkout scm
-
                 script {
                     env.GIT_SHA = sh(
                         script: 'git rev-parse --short HEAD',
@@ -25,7 +23,7 @@ pipeline {
                     env.IMAGE_TAG = "${BUILD_NUMBER}-${GIT_SHA}"
                     env.FULL_IMAGE = "${DOCKER_IMAGE}:${IMAGE_TAG}"
 
-                    echo "Building image: ${FULL_IMAGE}"
+                    echo "Building image: ${env.FULL_IMAGE}"
                 }
             }
         }
@@ -71,10 +69,11 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    if (!env.PREVIOUS_IMAGE) {
-                        echo 'First deployment detected. No rollback image available.'
+                    if (env.PREVIOUS_IMAGE) {
+                        echo "Previous image saved: ${env.PREVIOUS_IMAGE}"
+                        sh 'docker image inspect "$PREVIOUS_IMAGE" >/dev/null'
                     } else {
-                        echo "Previous image: ${PREVIOUS_IMAGE}"
+                        echo 'First deployment: no previous image exists.'
                     }
                 }
 
@@ -98,7 +97,7 @@ pipeline {
                 script {
                     timeout(time: 2, unit: 'MINUTES') {
                         waitUntil {
-                            def containerRunning = sh(
+                            def running = sh(
                                 script: """
                                     docker inspect \
                                       --format='{{.State.Running}}' \
@@ -107,7 +106,7 @@ pipeline {
                                 returnStdout: true
                             ).trim()
 
-                            def healthStatus = sh(
+                            def health = sh(
                                 script: """
                                     docker inspect \
                                       --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' \
@@ -116,7 +115,7 @@ pipeline {
                                 returnStdout: true
                             ).trim()
 
-                            def httpStatus = sh(
+                            def http = sh(
                                 script: """
                                     curl -s -o /dev/null \
                                       -w '%{http_code}' \
@@ -125,13 +124,13 @@ pipeline {
                                 returnStdout: true
                             ).trim()
 
-                            echo "Container running: ${containerRunning}"
-                            echo "Docker health: ${healthStatus}"
-                            echo "HTTP response: ${httpStatus}"
+                            echo "Container running: ${running}"
+                            echo "Docker health: ${health}"
+                            echo "HTTP response: ${http}"
 
-                            return containerRunning == 'true' &&
-                                   healthStatus == 'healthy' &&
-                                   httpStatus == '200'
+                            return running == 'true' &&
+                                   health == 'healthy' &&
+                                   http == '200'
                         }
                     }
 
@@ -144,16 +143,16 @@ pipeline {
     post {
         success {
             echo 'CI/CD PIPELINE COMPLETED SUCCESSFULLY'
-            echo "Deployed image: ${DOCKER_IMAGE}:${IMAGE_TAG}"
+            echo "Deployed image: ${env.FULL_IMAGE}"
         }
 
         failure {
-            echo 'PIPELINE FAILED - ATTEMPTING ROLLBACK'
+            echo 'PIPELINE FAILED - CHECKING ROLLBACK'
 
             script {
                 if (env.PREVIOUS_IMAGE?.trim()) {
                     sh '''
-                        docker pull "$PREVIOUS_IMAGE"
+                        docker pull "$PREVIOUS_IMAGE" || true
 
                         docker stop "$CONTAINER_NAME" || true
                         docker rm "$CONTAINER_NAME" || true
@@ -165,9 +164,9 @@ pipeline {
                           "$PREVIOUS_IMAGE"
                     '''
 
-                    echo "Rollback attempted using ${PREVIOUS_IMAGE}"
+                    echo "Rollback started using ${env.PREVIOUS_IMAGE}"
                 } else {
-                    echo 'First deployment failed. No previous image available for rollback.'
+                    echo 'No previous image available for rollback.'
                 }
             }
         }
