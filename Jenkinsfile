@@ -8,6 +8,10 @@ pipeline {
         APP_PORT = '8081'
         CONTAINER_PORT = '8080'
         CREDENTIALS_ID = 'dockerhub-creds'
+
+        // Docker Resource Limits
+        MEMORY_LIMIT = '512m'
+        CPU_LIMIT = '0.5'
     }
 
     stages {
@@ -87,6 +91,8 @@ pipeline {
                     docker run -d \
                       --name "$CONTAINER_NAME" \
                       --restart unless-stopped \
+                      --memory="$MEMORY_LIMIT" \
+                      --cpus="$CPU_LIMIT" \
                       -p "$APP_PORT:$CONTAINER_PORT" \
                       "$FULL_IMAGE"
                 '''
@@ -159,6 +165,8 @@ pipeline {
                         docker run -d \
                           --name "$CONTAINER_NAME" \
                           --restart unless-stopped \
+                          --memory="$MEMORY_LIMIT" \
+                          --cpus="$CPU_LIMIT" \
                           -p "$APP_PORT:$CONTAINER_PORT" \
                           "$PREVIOUS_IMAGE"
 
@@ -195,4 +203,3 @@ pipeline {
         }
     }
 }
-
