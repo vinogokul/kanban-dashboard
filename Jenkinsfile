@@ -130,7 +130,7 @@ pipeline {
 
                             return running == 'true' &&
                                    health == 'healthy' &&
-                                   http == '999'
+                                   http == '200'
                         }
                     }
 
