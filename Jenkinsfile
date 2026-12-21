@@ -72,6 +72,7 @@ pipeline {
                     if (env.PREVIOUS_IMAGE) {
                         echo "Previous image saved: ${env.PREVIOUS_IMAGE}"
                         sh 'docker image inspect "$PREVIOUS_IMAGE" >/dev/null'
+                        sh 'docker pull "$PREVIOUS_IMAGE"'
                     } else {
                         echo 'First deployment: no previous image exists.'
                     }
@@ -147,13 +148,11 @@ pipeline {
         }
 
         unsuccessful {
-    echo 'PIPELINE FAILED OR ABORTED - CHECKING ROLLBACK'
+            echo 'PIPELINE FAILED OR ABORTED - CHECKING ROLLBACK'
 
             script {
                 if (env.PREVIOUS_IMAGE?.trim()) {
                     sh '''
-                        docker pull "$PREVIOUS_IMAGE" || true
-
                         docker stop "$CONTAINER_NAME" || true
                         docker rm "$CONTAINER_NAME" || true
 
@@ -162,9 +161,29 @@ pipeline {
                           --restart unless-stopped \
                           -p "$APP_PORT:$CONTAINER_PORT" \
                           "$PREVIOUS_IMAGE"
+
+                        for i in $(seq 1 30); do
+                            RUNNING=$(docker inspect \
+                              --format='{{.State.Running}}' \
+                              "$CONTAINER_NAME" 2>/dev/null || true)
+
+                            HTTP=$(curl -s -o /dev/null \
+                              -w '%{http_code}' \
+                              http://127.0.0.1:$APP_PORT/ || true)
+
+                            if [ "$RUNNING" = "true" ] && [ "$HTTP" = "200" ]; then
+                                echo "ROLLBACK SUCCESSFUL"
+                                exit 0
+                            fi
+
+                            sleep 2
+                        done
+
+                        echo "ROLLBACK VERIFICATION FAILED"
+                        exit 1
                     '''
 
-                    echo "Rollback started using ${env.PREVIOUS_IMAGE}"
+                    echo "Previous image restoration verified: ${env.PREVIOUS_IMAGE}"
                 } else {
                     echo 'No previous image available for rollback.'
                 }
@@ -176,3 +195,4 @@ pipeline {
         }
     }
 }
+
