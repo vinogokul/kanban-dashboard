@@ -146,8 +146,8 @@ pipeline {
             echo "Deployed image: ${env.FULL_IMAGE}"
         }
 
-        failure {
-            echo 'PIPELINE FAILED - CHECKING ROLLBACK'
+        unsuccessful {
+    echo 'PIPELINE FAILED OR ABORTED - CHECKING ROLLBACK'
 
             script {
                 if (env.PREVIOUS_IMAGE?.trim()) {
